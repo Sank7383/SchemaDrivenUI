@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>ESUI Virtual Device Tester</title>
+    <!-- Use standard MQTT web client -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            padding: 20px;
+            background: #1e1e1e;
+            color: #ececec;
+        }
+
+        .box {
+            border: 1px solid #333;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+            background: #252526;
+        }
+
+        h2 {
+            margin-top: 0;
+            color: #00e5a0;
+            font-weight: 300;
+        }
+
+        strong {
+            color: #cccccc;
+            display: inline-block;
+            margin-bottom: 10px;
+        }
+
+        input,
+        select,
+        button {
+            padding: 8px 12px;
+            margin: 4px;
+            background: #3c3c3c;
+            color: white;
+            border: 1px solid #555;
+            border-radius: 4px;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #00e5a0;
+        }
+
+        button {
+            cursor: pointer;
+            background: #007acc;
+            border: none;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background: #005999;
+        }
+
+        #logs {
+            height: 350px;
+            overflow-y: auto;
+            background: #0f0f0f;
+            padding: 12px;
+            border: 1px solid #333;
+            font-family: monospace;
+            border-radius: 4px;
+        }
+
+        .log-in {
+            color: #00e5a0;
+        }
+
+        .log-out {
+            color: #ff5555;
+        }
+
+        .log-sys {
+            color: #888;
+        }
+
+        .flex {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+    </style>
+</head>
+
+<body>
+    <h2>ESUI v3 MQTT Tester</h2>
+    <div class="box">
+        <strong>Broker Configuration (WebSocket connection)</strong><br>
+        <div class="flex">
+            WebSocket URL: <input type="text" id="ws_url" value="wss://broker.hivemq.com:8443/mqtt" size="35">
+            UID: <input type="text" id="uid" value="test_esp8266" size="15">
+        </div>
+        <div class="flex" style="margin-top: 10px;">
+            Username: <input type="text" id="user" value="" size="15" placeholder="Optional">
+            Password: <input type="password" id="pass" value="" size="15" placeholder="Optional">
+            <button onclick="connectMQTT()">Connect</button>
+            <button onclick="disconnectMQTT()" style="background:#cc3333">Disconnect</button>
+            <span id="status" style="color: #ffaa00; margin-left: 10px;">Disconnected</span>
+        </div>
+    </div>
+
+    <div class="box">
+        <strong>Publish to Device (SUBMIT)</strong><br>
+        <div class="flex">
+            Topic to send to: <code id="topic_in_lbl">home/app/in/test_esp8266</code>
+            <br>
+        </div>
+        <div class="flex" style="margin-top: 10px;">
+            Payload: <input type="text" id="payload" value="#SUBMIT:1$ssid=MyNewWiFi$dhcp=0$#END$" size="60">
+            <button onclick="publishMessage()">Send Protocol Command</button>
+        </div>
+    </div>
+
+    <div class="box">
+        <strong>Raw JSON & Topic Logs</strong>
+        <div id="logs"></div>
+    </div>
+
+    <script>
+        let client = null;
+
+        function log(msg, type) {
+            const logs = document.getElementById('logs');
+            const dateStr = new Date().toLocaleTimeString();
+            let color = '#eee';
+            if (type === 'sys') color = '#888';
+            else if (type === 'in') color = '#00e5a0';
+            else if (type === 'out') color = '#ff5555';
+
+            logs.innerHTML += `<div style="margin-bottom: 2px;"><span style="color: #666">[${dateStr}]</span> <span style="color: ${color}">${msg}</span></div>`;
+            logs.scrollTop = logs.scrollHeight;
+        }
+
+        function connectMQTT() {
+            if (client) {
+                client.end();
+            }
+
+            const url = document.getElementById('ws_url').value;
+            const uid = document.getElementById('uid').value;
+            const user = document.getElementById('user').value;
+            const pass = document.getElementById('pass').value;
+            const topic_out = `home/app/out/${uid}`;
+            const topic_in = `home/app/in/${uid}`;
+
+            document.getElementById('topic_in_lbl').innerText = topic_in;
+            document.getElementById('status').innerText = 'Connecting...';
+            document.getElementById('status').style.color = '#ffaa00';
+
+            log(`Connecting to ${url}...`, 'sys');
+
+            const options = {};
+            if (user) options.username = user;
+            if (pass) options.password = pass;
+
+            client = mqtt.connect(url, options);
+
+            client.on('connect', () => {
+                document.getElementById('status').innerText = 'Connected';
+                document.getElementById('status').style.color = '#00e5a0';
+                log(`Connected successfully! Subscribing to: ${topic_out}`, 'sys');
+                client.subscribe(topic_out);
+            });
+
+            client.on('message', (topic, message) => {
+                log(`RECV &lt; ${topic}: ${message.toString()}`, 'in');
+            });
+
+            client.on('error', (err) => {
+                log(`Connection Error: ${err}`, 'sys');
+            });
+            client.on('close', () => {
+                document.getElementById('status').innerText = 'Disconnected';
+                document.getElementById('status').style.color = '#ffaa00';
+            });
+        }
+
+        function disconnectMQTT() {
+            if (client) {
+                client.end();
+                log('Disconnected by user', 'sys');
+            }
+        }
+
+        function publishMessage() {
+            if (!client || !client.connected) {
+                alert("Please connect to the broker first.");
+                return;
+            }
+            const uid = document.getElementById('uid').value;
+            const topic_in = `home/app/in/${uid}`;
+            const payload = document.getElementById('payload').value;
+
+            client.publish(topic_in, payload);
+            log(`SENT &gt; ${topic_in}: ${payload}`, 'out');
+        }
+    </script>
+</body>
+
+</html>

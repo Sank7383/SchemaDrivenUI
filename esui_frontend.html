@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESUI Virtual Device Dashboard</title>
+    <!-- Standard MQTT browser library -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --panel-bg: #1e1e1e;
+            --box-bg: #2d2d2d;
+            --primary: #00e5a0;
+            --primary-hover: #00b37c;
+            --text-main: #ececec;
+            --text-muted: #aaaaaa;
+            --border: #444;
+            --danger: #ff5555;
+            --radii: 8px;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1,
+        h2,
+        h3 {
+            font-weight: 500;
+            margin-top: 0;
+        }
+
+        h1 {
+            color: var(--primary);
+            font-size: 1.5rem;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: auto;
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+        }
+
+        .card {
+            background-color: var(--panel-bg);
+            border-radius: var(--radii);
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--border);
+        }
+
+        /* Forms Layout & Inputs */
+        .flex-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            align-items: flex-end;
+        }
+
+        .flex-col {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        label {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        input[type="text"],
+        input[type="password"],
+        input[type="number"],
+        select {
+            padding: 10px;
+            background: var(--box-bg);
+            border: 1px solid var(--border);
+            color: white;
+            border-radius: 4px;
+            font-size: 1rem;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        input:focus,
+        select:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        button {
+            padding: 10px 20px;
+            background-color: var(--primary);
+            color: #000;
+            border: none;
+            border-radius: 4px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s ease;
+        }
+
+        button:hover {
+            background-color: var(--primary-hover);
+        }
+
+        button.danger {
+            background-color: var(--danger);
+            color: white;
+        }
+
+        button.danger:hover {
+            background-color: #cc0000;
+        }
+
+        /* ESUI Generated UI Components */
+        .esui-tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 10px;
+        }
+
+        .esui-tab {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            padding: 8px 15px;
+            cursor: pointer;
+            font-size: 1.1rem;
+            border-radius: 4px;
+        }
+
+        .esui-tab.active {
+            color: var(--primary);
+            font-weight: bold;
+            background: rgba(0, 229, 160, 0.1);
+        }
+
+        .esui-page {
+            display: none;
+            gap: 15px;
+            flex-direction: column;
+        }
+
+        .esui-page.active {
+            display: flex;
+        }
+
+        .esui-group {
+            border: 1px solid var(--border);
+            border-radius: var(--radii);
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.2);
+            position: relative;
+        }
+
+        .esui-group-title {
+            position: absolute;
+            top: -12px;
+            left: 15px;
+            background: var(--panel-bg);
+            padding: 0 10px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--primary);
+        }
+
+        .esui-field {
+            margin-bottom: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .esui-field-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .esui-hint {
+            font-size: 0.8rem;
+            color: #888;
+            margin-top: 2px;
+        }
+
+        .esui-label-value {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: white;
+        }
+
+        .esui-unit {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        .esui-progress-container {
+            width: 100%;
+            background: #333;
+            height: 10px;
+            border-radius: 5px;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+
+        .esui-progress-bar {
+            height: 100%;
+            background: var(--primary);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        /* Toasts */
+        #toast-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 1000;
+        }
+
+        .toast {
+            padding: 12px 20px;
+            border-radius: 6px;
+            color: white;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+            font-weight: 600;
+            animation: slideIn 0.3s forwards;
+            opacity: 1;
+        }
+
+        .toast.ok {
+            background-color: var(--primary);
+            color: #000;
+        }
+
+        .toast.err {
+            background-color: var(--danger);
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>🌐 ESUI v3 Dynamic Dashboard</h1>
+
+    <div class="container">
+        <!-- Connection Setup -->
+        <div class="card" id="conn-card">
+            <h2>Broker Connection</h2>
+            <div class="flex-row">
+                <div class="flex-col" style="flex: 2">
+                    <label>Broker WebSocket URL</label>
+                    <input type="text" id="ws_url" value="ws://150.230.238.138:9001">
+                </div>
+                <div class="flex-col" style="flex: 1">
+                    <label>Device UID</label>
+                    <input type="text" id="uid" value="test_esp8266">
+                </div>
+            </div>
+            <div class="flex-row" style="margin-top: 15px;">
+                <div class="flex-col" style="flex: 1">
+                    <label>Username (optional)</label>
+                    <input type="text" id="user" value="admin">
+                </div>
+                <div class="flex-col" style="flex: 1">
+                    <label>Password (optional)</label>
+                    <input type="password" id="pass" value="admin">
+                </div>
+                <div class="flex-col" style="flex: 1; justify-content: flex-end;">
+                    <button id="btn-connect" onclick="connectMQTT()">Connect to Device</button>
+                </div>
+            </div>
+            <div id="conn-status" style="margin-top: 15px; color: #ffaa00; font-weight: bold;">Disconnected</div>
+        </div>
+
+        <!-- ESUI Generated Interface Container -->
+        <div class="card" id="ui-card" style="display: none;">
+            <div id="esui-tabs" class="esui-tabs">
+                <!-- Tabs injected here -->
+            </div>
+            <div id="esui-pages">
+                <!-- Pages and fields injected here -->
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container"></div>
+
+    <script>
+        let client = null;
+        let uiState = {
+            pages: {}, // parsed schemas
+            pageDivs: {}, // container references
+            fields: {}, // key -> DOM element meta
+        };
+
+        function connectMQTT() {
+            if (client) { client.end(); }
+
+            const url = document.getElementById('ws_url').value;
+            const uid = document.getElementById('uid').value;
+            const user = document.getElementById('user').value;
+            const pass = document.getElementById('pass').value;
+
+            const topic_out = `home/app/out/${uid}`;
+
+            document.getElementById('conn-status').innerText = 'Connecting...';
+            document.getElementById('conn-status').style.color = '#ffaa00';
+
+            const options = {};
+            if (user) options.username = user;
+            if (pass) options.password = pass;
+
+            client = mqtt.connect(url, options);
+
+            client.on('connect', () => {
+                document.getElementById('conn-status').innerText = 'Connected! Waiting for ESUI Schema...';
+                document.getElementById('conn-status').style.color = 'var(--primary)';
+                document.getElementById('btn-connect').innerText = 'Reconnect';
+                document.getElementById('ui-card').style.display = 'block';
+
+                // Sub to device's out stream
+                client.subscribe(topic_out);
+            });
+
+            client.on('message', (topic, message) => {
+                const payload = message.toString();
+                console.log("MQTT RECV:", payload);
+                parsePacket(payload);
+            });
+
+            client.on('error', (err) => {
+                document.getElementById('conn-status').innerText = `Error: ${err}`;
+                document.getElementById('conn-status').style.color = 'var(--danger)';
+            });
+            client.on('close', () => {
+                document.getElementById('conn-status').innerText = 'Disconnected';
+                document.getElementById('conn-status').style.color = 'var(--danger)';
+            });
+        }
+
+        // ─────────────────────────────────────────────────────────
+        // ESUI v3 Parser Implementation
+        // ─────────────────────────────────────────────────────────
+        function parsePacket(packet) {
+            if (!packet.endsWith('$#END$') && !packet.endsWith('$')) {
+                // Might be an incomplete packet or error, but let's just attempt matching prefixes
+            }
+
+            const segments = packet.split('$').filter(s => s.length > 0);
+            const header = segments[0];
+
+            if (header.startsWith('#ESUI:3:')) {
+                parseSchema(header, segments);
+            }
+            else if (header.startsWith('#UPDATE:')) {
+                parseUpdate(header, segments);
+            }
+            else if (header.startsWith('#OK:')) {
+                showToast(header.substring(4), 'ok');
+            }
+            else if (header.startsWith('#ERR:')) {
+                // #ERR:field_key:Message
+                const msgBody = header.substring(5);
+                const sepIdx = msgBody.indexOf(':');
+                if (sepIdx > -1) {
+                    const fkey = msgBody.substring(0, sepIdx);
+                    const txt = msgBody.substring(sepIdx + 1);
+                    showToast(`Error on ${fkey}: ${txt}`, 'err');
+                    highlightError(fkey);
+                } else {
+                    showToast(msgBody, 'err');
+                }
+            }
+        }
+
+        // Schema Parser
+        function parseSchema(header, segments) {
+            // #ESUI:3:MODE:PAGE_ID
+            const parts = header.split(':');
+            const mode = parts[2];
+            const pageId = parts[3];
+            const title = segments[1].startsWith('#') ? `Page ${pageId}` : segments[1];
+
+            let fieldsStartIdx = segments[1].startsWith('#') ? 1 : 2;
+
+            console.log(`Building Schema for Page ${pageId}: ${title}`);
+
+            // Setup UI DOM for this page
+            initPageContainer(pageId, title);
+            const pageContainer = document.getElementById(`esui-page-${pageId}`);
+            pageContainer.innerHTML = ''; // reset
+
+            let currentGroup = null;
+            let appendTarget = pageContainer;
+
+            for (let i = fieldsStartIdx; i < segments.length; i++) {
+                const seg = segments[i];
+
+                if (seg === '#END') break;
+                else if (seg.startsWith('#GRP:')) {
+                    const gName = seg.substring(5);
+                    const gDiv = document.createElement('div');
+                    gDiv.className = 'esui-group';
+                    gDiv.innerHTML = `<div class="esui-group-title">${gName}</div>`;
+                    pageContainer.appendChild(gDiv);
+                    currentGroup = gDiv;
+                    appendTarget = currentGroup;
+                }
+                else if (seg === '#ENDGRP') {
+                    currentGroup = null;
+                    appendTarget = pageContainer;
+                }
+                else {
+                    // Parse Field: key|type|flags::value
+                    const valSplit = seg.split('::');
+                    if (valSplit.length === 2) {
+                        const fieldDef = valSplit[0];
+                        const defValue = valSplit[1];
+                        const fieldParts = fieldDef.split('|');
+
+                        const fKey = fieldParts[0];
+                        const fType = fieldParts[1];
+                        const fFlags = {};
+                        for (let j = 2; j < fieldParts.length; j++) {
+                            if (fieldParts[j].includes('=')) {
+                                const fp = fieldParts[j].split('=');
+                                fFlags[fp[0]] = fp[1];
+                            } else {
+                                fFlags[fieldParts[j]] = true; // bare flag like req, ro
+                            }
+                        }
+
+                        const markup = buildFieldDOM(fKey, fType, fFlags, defValue, pageId);
+                        if (markup) {
+                            appendTarget.appendChild(markup);
+                        }
+                    }
+                }
+            }
+
+            // Evaluate dependencies immediately
+            evaluateDependencies(pageId);
+        }
+
+        function parseUpdate(header, segments) {
+            // #UPDATE:PAGE_ID
+            const parts = header.split(':');
+            const pageId = parts[1];
+
+            for (let i = 1; i < segments.length; i++) {
+                const seg = segments[i];
+                if (seg === '#END') break;
+
+                const eqIdx = seg.indexOf('=');
+                if (eqIdx > -1) {
+                    const k = seg.substring(0, eqIdx);
+                    const v = seg.substring(eqIdx + 1);
+
+                    // Update DOM dynamically
+                    if (uiState.fields[k]) {
+                        const fType = uiState.fields[k].type;
+                        const el = document.getElementById(`f_${k}`);
+                        if (!el) continue;
+
+                        if (fType === 'L') {
+                            el.innerText = v;
+                        }
+                        else if (fType === 'W') {
+                            el.innerText = v;
+                            const bar = document.getElementById(`f_${k}_bar`);
+                            if (bar) {
+                                const min = uiState.fields[k].flags.min || 0;
+                                const max = uiState.fields[k].flags.max || 100;
+                                const pct = Math.max(0, Math.min(100, ((parseFloat(v) - min) / (max - min)) * 100));
+                                bar.style.width = `${pct}%`;
+                            }
+                        }
+                        else if (fType === 'B') {
+                            el.checked = (v === '1' || v === 'true');
+                        }
+                        else {
+                            el.value = v; // texts, numbers, sliders
+                            if (fType === 'G') {
+                                const lbl = document.getElementById(`f_${k}_val`);
+                                if (lbl) lbl.innerText = v;
+                            }
+                        }
+                    }
+                }
+            }
+            evaluateDependencies(pageId);
+        }
+
+        // ─────────────────────────────────────────────────────────
+        // DOM Builders
+        // ─────────────────────────────────────────────────────────
+        function initPageContainer(pageId, title) {
+            let tab = document.getElementById(`esui-tab-${pageId}`);
+            let page = document.getElementById(`esui-page-${pageId}`);
+
+            if (!tab) {
+                tab = document.createElement('button');
+                tab.id = `esui-tab-${pageId}`;
+                tab.className = 'esui-tab';
+                tab.innerText = title;
+                tab.onclick = () => switchTab(pageId);
+                document.getElementById('esui-tabs').appendChild(tab);
+            } else {
+                tab.innerText = title; // update title
+            }
+
+            if (!page) {
+                page = document.createElement('div');
+                page.id = `esui-page-${pageId}`;
+                page.className = 'esui-page';
+                document.getElementById('esui-pages').appendChild(page);
+            }
+
+            // Activate if first
+            if (document.querySelectorAll('.esui-tab').length === 1) {
+                switchTab(pageId);
+            }
+        }
+
+        function switchTab(pageId) {
+            document.querySelectorAll('.esui-tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.esui-page').forEach(p => p.classList.remove('active'));
+            document.getElementById(`esui-tab-${pageId}`).classList.add('active');
+            document.getElementById(`esui-page-${pageId}`).classList.add('active');
+        }
+
+        function buildFieldDOM(key, type, flags, val, pageId) {
+            const wrap = document.createElement('div');
+            wrap.className = 'esui-field';
+            wrap.id = `wrap_${key}`;
+
+            uiState.fields[key] = { type, flags, pageId }; // Register
+
+            const ro = flags.ro ? 'disabled' : '';
+            const reqStr = flags.req ? '<span style="color:var(--danger)">*</span>' : '';
+            const hintStr = flags.hint ? `<div class="esui-hint">${flags.hint}</div>` : '';
+            const labelSafe = key.toUpperCase(); // Fallback label
+            const unitStr = flags.unit ? `<span class="esui-unit">${flags.unit}</span>` : '';
+
+            // Construct HTML based on type
+            switch (type) {
+                case 'T':
+                    wrap.innerHTML = `<label>${labelSafe} ${reqStr}</label>
+                                  <input type="text" id="f_${key}" value="${val}" ${ro} oninput="evaluateDependencies(${pageId})">
+                                  ${hintStr}`;
+                    break;
+                case 'P':
+                    wrap.innerHTML = `<label>${labelSafe} ${reqStr}</label>
+                                  <input type="password" id="f_${key}" value="${val}" ${ro}>
+                                  ${hintStr}`;
+                    break;
+                case 'N':
+                    wrap.innerHTML = `<label>${labelSafe} ${reqStr}</label>
+                                  <input type="number" id="f_${key}" value="${val}" ${ro} min="${flags.min || ''}" max="${flags.max || ''}" oninput="evaluateDependencies(${pageId})">
+                                  ${hintStr}`;
+                    break;
+                case 'B':
+                    const checked = val === '1' ? 'checked' : '';
+                    wrap.innerHTML = `<div class="esui-field-row">
+                                    <input type="checkbox" id="f_${key}" ${checked} ${ro} onchange="evaluateDependencies(${pageId})">
+                                    <label for="f_${key}">${flags.hint || labelSafe}</label>
+                                  </div>`;
+                    break;
+                case 'S':
+                    // Select parsing opt=value1:Label1,value2:Label2
+                    let optsHtml = '';
+                    if (flags.opt) {
+                        const opts = flags.opt.split(',');
+                        for (const opt of opts) {
+                            const op = opt.split(':');
+                            const oVal = op[0];
+                            const oLbl = op.length > 1 ? op[1] : op[0];
+                            const sel = (oVal === val) ? 'selected' : '';
+                            optsHtml += `<option value="${oVal}" ${sel}>${oLbl}</option>`;
+                        }
+                    }
+                    wrap.innerHTML = `<label>${labelSafe} ${reqStr}</label>
+                                  <select id="f_${key}" ${ro} onchange="evaluateDependencies(${pageId})">${optsHtml}</select>
+                                  ${hintStr}`;
+                    break;
+                case 'L': // Label
+                    wrap.innerHTML = `<div class="esui-field-row">
+                                    <label>${labelSafe}:</label>
+                                    <span class="esui-label-value"><span id="f_${key}">${val}</span> ${unitStr}</span>
+                                  </div>`;
+                    break;
+                case 'W': // Progress Bar
+                    const min = flags.min || 0;
+                    const max = flags.max || 100;
+                    const pct = Math.max(0, Math.min(100, ((parseFloat(val) - min) / (max - min)) * 100));
+                    wrap.innerHTML = `<label>${labelSafe} </label>
+                                  <div class="esui-label-value" style="font-size: 1rem;"><span id="f_${key}">${val}</span> ${unitStr}</div>
+                                  <div class="esui-progress-container">
+                                      <div class="esui-progress-bar" id="f_${key}_bar" style="width: ${pct}%"></div>
+                                  </div>`;
+                    break;
+                case 'G': // Range Slider
+                    wrap.innerHTML = `<label>${labelSafe} - <span id="f_${key}_val" style="color:var(--primary)">${val}</span>${unitStr}</label>
+                                  <input type="range" id="f_${key}" value="${val}" min="${flags.min || 0}" max="${flags.max || 255}" 
+                                   ${ro} style="width:100%" oninput="document.getElementById('f_${key}_val').innerText=this.value; evaluateDependencies(${pageId})">
+                                  ${hintStr}`;
+                    break;
+                case 'U': // Submit Button
+                    wrap.innerHTML = `<button onclick="submitPage(${pageId})">${val} <span style="font-size:0.8em">➔</span></button>`;
+                    wrap.style.alignItems = 'flex-start'; // button sizing
+                    break;
+                default:
+                    console.warn(`Type '${type}' not implemented deeply, ignoring mapping logic.`);
+                    return null;
+            }
+
+            // Hide initially if dependent (evaluation runs later)
+            if (flags.dep || flags.hide) {
+                wrap.style.display = 'none';
+            }
+
+            return wrap;
+        }
+
+        // ─────────────────────────────────────────────────────────
+        // Logic: Dependencies
+        // ─────────────────────────────────────────────────────────
+        function evaluateDependencies(pageId) {
+            for (const [key, meta] of Object.entries(uiState.fields)) {
+                // Only evaluate fields on this page that have `dep` flags
+                if (meta.pageId != pageId || !meta.flags.dep) continue;
+
+                // dep rule = watch_key:operator:compare_val
+                const parts = meta.flags.dep.split(':');
+                if (parts.length === 3) {
+                    const wKey = parts[0];
+                    const wOp = parts[1];
+                    const wVal = parts[2];
+
+                    const wEl = document.getElementById(`f_${wKey}`);
+                    if (!wEl) continue;
+
+                    // get value
+                    let actualVal = wEl.value;
+                    if (wEl.type === 'checkbox') {
+                        actualVal = wEl.checked ? '1' : '0';
+                    }
+
+                    let isMatch = false;
+                    switch (wOp) {
+                        case 'eq': isMatch = (actualVal == wVal); break;
+                        case 'ne': isMatch = (actualVal != wVal); break;
+                        case 'gt': isMatch = (parseFloat(actualVal) > parseFloat(wVal)); break;
+                        case 'lt': isMatch = (parseFloat(actualVal) < parseFloat(wVal)); break;
+                    }
+
+                    // Show/hide based on match AND rule about cascaded hiding.
+                    // Re-evaluate parent visibility. If parent is hidden, we hide.
+                    const myWrap = document.getElementById(`wrap_${key}`);
+                    const parentWrap = document.getElementById(`wrap_${wKey}`);
+
+                    if (parentWrap && parentWrap.style.display === 'none') {
+                        isMatch = false; // Always hidden if dependency upstream is hidden
+                    }
+
+                    myWrap.style.display = isMatch ? 'flex' : 'none';
+                }
+            }
+        }
+
+        // ─────────────────────────────────────────────────────────
+        // Logic: Submit
+        // ─────────────────────────────────────────────────────────
+        function submitPage(pageId) {
+            const uid = document.getElementById('uid').value;
+            const topic_in = `home/app/in/${uid}`;
+
+            let segments = [`#SUBMIT:${pageId}`];
+            let hasError = false;
+
+            // Iterate fields on this page
+            for (const [key, meta] of Object.entries(uiState.fields)) {
+                if (meta.pageId != pageId) continue;
+
+                // Read-only or button fields don't submit. Unimplemented too.
+                if (meta.flags.ro || meta.type === 'U' || meta.type === 'L' || meta.type === 'W') continue;
+
+                // Hidden component (due to dep rule) shouldn't be submitted
+                const wrap = document.getElementById(`wrap_${key}`);
+                if (wrap && wrap.style.display === 'none') continue;
+
+                const el = document.getElementById(`f_${key}`);
+                if (!el) continue;
+
+                let val = el.value;
+                if (meta.type === 'B') { val = el.checked ? '1' : '0'; }
+
+                // basic 'req' validation
+                if (meta.flags.req && (!val || val.trim() === '')) {
+                    highlightError(key);
+                    showToast(`Field ${key.toUpperCase()} is required!`, 'err');
+                    hasError = true;
+                }
+
+                segments.push(`${key}=${val}`);
+            }
+
+            if (hasError) return;
+
+            segments.push('#END$');
+            const payload = segments.join('$');
+
+            console.log("MQTT SEND:", payload);
+            client.publish(topic_in, payload);
+        }
+
+        // ─────────────────────────────────────────────────────────
+        // UI Helpers (Toasts & Form Styles)
+        // ─────────────────────────────────────────────────────────
+        function highlightError(key) {
+            const el = document.getElementById(`f_${key}`);
+            if (el) {
+                el.style.borderColor = 'var(--danger)';
+                setTimeout(() => { el.style.borderColor = 'var(--border)'; }, 3000);
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
+        function showToast(msg, type) {
+            const tContainer = document.getElementById('toast-container');
+            const tDiv = document.createElement('div');
+            tDiv.className = `toast ${type}`;
+            tDiv.innerText = msg;
+            tContainer.appendChild(tDiv);
+
+            setTimeout(() => {
+                tDiv.style.opacity = '0';
+                setTimeout(() => tDiv.remove(), 300);
+            }, 4000);
+        }
+
+    </script>
+
+</body>
+
+</html>
